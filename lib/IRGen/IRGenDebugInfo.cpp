@@ -2629,6 +2629,13 @@ private:
         auto L = getFileAndLocation(DbgTy.getDecl());
         unsigned CompilerGeneratedLine = 0;
 
+        // CodeView drops typedefs, and the debugger would then read a weak
+        // or unowned reference as a strong one.
+        if (Opts.isDebugInfoCodeView())
+          return createOpaqueStruct(Scope, MangledName, L.File,
+                                    CompilerGeneratedLine, SizeInBits,
+                                    AlignInBits, Flags, MangledName, {},
+                                    nullptr, nullptr, NumExtraInhabitants);
         return DBuilder.createTypedef(getOrCreateDesugaredType(CanTy, DbgTy),
                                       MangledName, L.File,
                                       CompilerGeneratedLine, File);
