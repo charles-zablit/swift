@@ -3025,12 +3025,17 @@ function Load-LitTestOverrides($Filename) {
   $TestsToXFail = Select-LitTestOverrides "xfail"
   Write-Host "TestsToXFail=$TestsToXFail"
   if ($TestsToXFail -and $TestsToXFail.Length -ne 0) {
-    $env:LIT_XFAIL = $TestsToXFail -join ";"
+    # Keep the tests that the environment already marks.
+    $XFail = $TestsToXFail -join ";"
+    $env:LIT_XFAIL = if ($env:LIT_XFAIL) { "$env:LIT_XFAIL;$XFail" } else { $XFail }
   }
   $TestsToSkip = Select-LitTestOverrides "skip"
   Write-Host "TestsToSkip=$TestsToSkip"
   if ($TestsToSkip -and $TestsToSkip.Length -gt 0) {
-    $env:LIT_FILTER_OUT = "($($TestsToSkip -join '|'))"
+    # Keep the tests that the environment already filters out, e.g. tests
+    # that only pass on some machines.
+    $Skip = "($($TestsToSkip -join '|'))"
+    $env:LIT_FILTER_OUT = if ($env:LIT_FILTER_OUT) { "$env:LIT_FILTER_OUT|$Skip" } else { $Skip }
   }
 }
 
