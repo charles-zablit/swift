@@ -480,6 +480,20 @@ function Get-Compiler([Hashtable] $BuildConfig, [string] $Name) {
   return $BuildConfig.Compilers[$Toolchain][$Driver]
 }
 
+# Records the time of a part of Invoke-CMakeProject as a step of the build, with
+# the Timing module that the script imported, if any.
+function Measure-CMakeOperationTime([Hashtable] $Platform, [string] $BuildStep, [string] $Project, [ScriptBlock] $ScriptBlock) {
+  $Timing = Get-Module Timing
+  if (-not $Timing) {
+    & $ScriptBlock
+    return
+  }
+  & $Timing {
+    param($Platform, $BuildStep, $Project, $ScriptBlock)
+    Measure-OperationTime $Platform $BuildStep -SummaryVariant $Project $ScriptBlock
+  } $Platform $BuildStep $Project $ScriptBlock
+}
+
 function Invoke-CMakeProject {
   [CmdletBinding(PositionalBinding = $false)]
   param
@@ -518,6 +532,7 @@ function Invoke-CMakeProject {
   $C = Get-Compiler $BuildConfig $CCompiler
   $CXX = Get-Compiler $BuildConfig $CXXCompiler
   $Swift = Get-Compiler $BuildConfig $SwiftCompiler
+  $CMakeMode = $BuildConfig.CMakeMode
 
   Write-Host -ForegroundColor Cyan "[$([DateTime]::Now.ToString("yyyy-MM-dd HH:mm:ss"))] Building '$Src' to '$Bin' ..."
 
@@ -928,25 +943,39 @@ function Invoke-CMakeProject {
       $cmakeGenerateArgs += @("-D", "$($Define.Key)=$Value")
     }
 
-    Write-Host "$CMakeBin $cmakeGenerateArgs"
-    Invoke-Program $CMakeBin $cmakeGenerateArgs
-
-    # Build all requested targets in one invocation. Test targets such as
-    # ExperimentalTest do not depend on the default target, so build it first.
-    if ($BuildTargets -contains "default") {
-      Invoke-Program $CMakeBin @("--build", $Bin)
+    # A tree that was configured ahead is not configured again: ninja
+    # configures it again if a file that CMake read changed.
+    $Project = Split-Path -Leaf $Bin
+    if ($CMakeMode -ne "Build" -or -not (Test-Path "$Bin\CMakeCache.txt")) {
+      Measure-CMakeOperationTime $Platform "Configure" $Project {
+        Write-Host "$CMakeBin $cmakeGenerateArgs"
+        Invoke-Program $CMakeBin $cmakeGenerateArgs
+      }
+    } else {
+      Write-Host "Using the configuration of '$Bin'"
     }
-    $Targets = @($BuildTargets | Where-Object { $_ -ne "default" })
-    if ($Targets.Length -gt 0) {
-      Invoke-Program $CMakeBin (@("--build", $Bin, "--target") + $Targets)
-    }
 
-    if ($BuildTargets.Length -eq 0 -and $InstallTo) {
-      Invoke-Program $CMakeBin @("--build", $Bin, "--target", "install")
+    if ($CMakeMode -ne "Configure") {
+      Measure-CMakeOperationTime $Platform "Build" $Project {
+        # Build all requested targets in one invocation. Test targets such as
+        # ExperimentalTest do not depend on the default target, so build it first.
+        if ($BuildTargets -contains "default") {
+          Invoke-Program $CMakeBin @("--build", $Bin)
+        }
+        $Targets = @($BuildTargets | Where-Object { $_ -ne "default" })
+        if ($Targets.Length -gt 0) {
+          Invoke-Program $CMakeBin (@("--build", $Bin, "--target") + $Targets)
+        }
+
+        if ($BuildTargets.Length -eq 0 -and $InstallTo) {
+          Invoke-Program $CMakeBin @("--build", $Bin, "--target", "install")
+        }
+      }
     }
   }
 
-  Write-Host -ForegroundColor Cyan "[$([DateTime]::Now.ToString("yyyy-MM-dd HH:mm:ss"))] Finished building '$Src' to '$Bin' in $($Stopwatch.Elapsed)"
+  $Done = if ($CMakeMode -eq "Configure") { "configuring" } else { "building" }
+  Write-Host -ForegroundColor Cyan "[$([DateTime]::Now.ToString("yyyy-MM-dd HH:mm:ss"))] Finished $Done '$Src' to '$Bin' in $($Stopwatch.Elapsed)"
   Write-Host ""
 }
 
@@ -1049,6 +1078,10 @@ function New-BuildConfig {
     AndroidAPILevel = $AndroidAPILevel
     DebugInfo = [bool] $DebugInfo
     EnableCaching = [bool] $EnableCaching
+    # What Invoke-CMakeProject does: "All" configures and builds the project,
+    # "Configure" only configures it, and "Build" builds it without configuring
+    # it again if it is configured, after a run with "Configure".
+    CMakeMode = "All"
     # Share Clang modules across build phases without using the per-user cache.
     ModuleCache = "$BinaryCache\ModuleCache"
   }
