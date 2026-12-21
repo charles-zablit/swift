@@ -485,6 +485,22 @@ function Invoke-PrimaryBuildJob([string] $Name, [string] $Script, [Hashtable] $O
   Wait-PrimaryBuildJob (Start-BuildJob $Name $Script $Overrides)
 }
 
+# Starts steps of BuildToolchain.ps1 in the background.
+function Start-ToolchainSteps([string[]] $Steps, [BuildJobPriority] $Priority = [BuildJobPriority]::Normal) {
+  $Name = "BuildToolchain-$($Steps -join "-")"
+  Start-BuildJob $Name BuildToolchain.ps1 -Priority $Priority @{
+    Steps = $Steps;
+    WindowsSDKArchitectures = $SelectedWindowsSDKArchitectures;
+    AndroidSDKArchitectures = $SelectedAndroidSDKArchitectures;
+  }
+}
+
+# Runs steps of BuildToolchain.ps1 and waits for them, printing their log as
+# they run.
+function Invoke-ToolchainSteps([string[]] $Steps) {
+  Wait-PrimaryBuildJob (Start-ToolchainSteps $Steps)
+}
+
 # Stops the jobs that are still running.
 function Stop-RunningBuildJobs {
   foreach ($Job in $Jobs.ToArray()) {
@@ -601,28 +617,9 @@ if ($Clean) {
   Clear-BuildTree ($WindowsSDKBuilds + $AndroidSDKBuilds)
 }
 
-$ToolchainOverrides = @{
-  WindowsSDKArchitectures = $SelectedWindowsSDKArchitectures;
-  AndroidSDKArchitectures = $SelectedAndroidSDKArchitectures;
-}
-
-# Runs steps of BuildToolchain.ps1 and waits for them, or starts them in the
-# background with -Background.
-function Invoke-ToolchainSteps([string[]] $Steps, [switch] $Background, [BuildJobPriority] $Priority = [BuildJobPriority]::Normal) {
-  $Name = "BuildToolchain-$($Steps -join "-")"
-  $Overrides = $ToolchainOverrides + @{
-    Steps = $Steps;
-  }
-  $Job = Start-BuildJob $Name BuildToolchain.ps1 $Overrides -Priority $Priority
-  if ($Background) {
-    return $Job
-  }
-  Wait-PrimaryBuildJob $Job
-}
-
 if ($Toolchain) {
   # The early swift-driver only needs the pinned toolchain.
-  $DriverJob = Invoke-ToolchainSteps EarlySwiftDriver -Background
+  $DriverJob = Start-ToolchainSteps EarlySwiftDriver
   Invoke-ToolchainSteps BuildTools
   Wait-SecondaryBuildJobs @($DriverJob)
   Invoke-ToolchainSteps Stage1Compilers
@@ -656,7 +653,7 @@ if ($HostSDKOverrides) {
       Steps = @("CDispatch");
     })
     Invoke-ToolchainSteps CMark
-    $Stage2ConfigureJob = Invoke-ToolchainSteps ConfigureStage2Compilers -Background
+    $Stage2ConfigureJob = Start-ToolchainSteps ConfigureStage2Compilers
   }
   $HostSDKJob = Start-BuildJob "BuildSDK-Windows-$HostSDKArchitecture" BuildSDK.ps1 $HostSDKOverrides
 }
@@ -694,15 +691,10 @@ if ($HostSDKJob) {
 }
 
 if ($Toolchain) {
-  if ($Stage2ConfigureJob) {
-    Wait-SecondaryBuildJobs @($Stage2ConfigureJob)
-  } else {
-    Invoke-ToolchainSteps CMark
-    Invoke-ToolchainSteps ConfigureStage2Compilers
-  }
-  foreach ($Step in @("Stage2Compilers", "CompilerRuntime", "Macros", "Tools", "Format", "PackageManager")) {
-    Invoke-ToolchainSteps $Step
-  }
+  # The host SDK is always built with -Toolchain, so the Stage2 compilers were
+  # configured while it built.
+  Wait-SecondaryBuildJobs @($Stage2ConfigureJob)
+  Invoke-ToolchainSteps Stage2Compilers, CompilerRuntime, Macros, Tools, Format, PackageManager
 
   if ($IncludeNoAsserts) {
     Invoke-ToolchainSteps Stage2NoAssertsCompilers
