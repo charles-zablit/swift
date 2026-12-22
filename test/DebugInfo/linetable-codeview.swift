@@ -35,11 +35,10 @@ func foo() {
   // CHECK: define {{.*}} @"$s4main10arithmeticyys5Int64V_ADtF"(i64 %0, i64 %1)
   // CHECK: call { i64, i1 } @llvm.sadd.with.overflow.i64({{.*}}), !dbg ![[ADD:[0-9]+]]
   // NOTE: The division will emit an ``unreachable`` instruction sandwiched
-  //       between other instructions for the division. We want to make sure
-  //       all instructions from the division have the same debug location and
-  //       are contiguous.
+  //       between other instructions for the division. As with DWARF, it has
+  //       line 0, which CodeView marks as code without a source line.
   // CHECK: call {{.*}} @"$ss17_assertionFailure__4file4line5flagss5NeverOs12StaticStringV_A2HSus6UInt32VtF"{{.*}}, !dbg ![[DIV:[0-9]+]]
-  // CHECK-NEXT: unreachable, !dbg ![[DIV]]
+  // CHECK-NEXT: unreachable, !dbg ![[UNREACHABLE:[0-9]+]]
   // CHECK: sdiv i64 %0, %1, !dbg ![[DIV]]
   // CHECK: call void @llvm.trap(), !dbg ![[INLINEDADD:[0-9]+]]
   // CHECK-NEXT: unreachable, !dbg ![[INLINEDADD]]
@@ -78,20 +77,20 @@ func foo() {
 
 // CHECK-DAG: ![[ADD]] = !DILocation(line: 6, scope:
 // CHECK-DAG: ![[DIV]] = !DILocation(line: 7, scope:
+// CHECK-DAG: ![[UNREACHABLE]] = !DILocation(line: 0, scope: !{{[0-9]+}})
 
 // CHECK: ![[INLINEDADD]] = !DILocation(line: 6, scope: ![[FAILURE_FUNC:[0-9]+]], inlinedAt: ![[INLINELOC:[0-9]+]]
 // CHECK-DAG: !{{.*}} = distinct !DISubprogram(name: "Swift runtime failure: arithmetic overflow", scope: {{.*}}, flags: DIFlagArtificial, spFlags: DISPFlagDefinition, {{.*}})
 // CHECK-DAG: ![[INLINELOC]] = distinct !DILocation(line: 6, scope: !{{[0-9]+}}, inlinedAt: ![[ADD]]
 
-// NOTE: These prologue instructions are given artificial line locations for
-//       LLDB, but for CodeView they should have the location of the function
-//       to keep the linetables contiguous.
+// NOTE: These prologue instructions have line 0, as with DWARF, and keep the
+//       file of their function.
 // CHECK-DAG: ![[SUM]] = distinct !DISubprogram(name: "sum", linkageName: "$s4main12SimpleStructV3sum5myArgySf_tF"
-// CHECK-DAG: ![[PROLOGUE]] = !DILocation(line: 12, scope: ![[SUM]])
+// CHECK-DAG: ![[PROLOGUE]] = !DILocation(line: 0, scope: ![[SUM]])
 // CHECK-DAG: ![[INDEX]] = !DILocation(line: 17, scope:
 // CHECK-DAG: ![[FORLOOP]] = !DILocation(line: 17, scope:
 // CHECK-DAG: ![[FORBODY]] = !DILocation(line: 18, scope:
-// CHECK-DAG: ![[CASE]] = !DILocation(line: 24, scope:
+// CHECK-DAG: ![[CASE]] = !DILocation(line: 0, scope:
 // CHECK-DAG: ![[DEFAULTCLEANUP]] = !DILocation(line: 27, scope:
 // CHECK-DAG: ![[ARRAY]] = !DILocation(line: 31, scope:
 // CHECK-DAG: ![[ARRAY_ALLOC]] = !DILocation(line: 31, scope:
