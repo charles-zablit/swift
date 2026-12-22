@@ -56,6 +56,7 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/TargetInfo.h"
+#include "clang/CodeGen/CodeGenABITypes.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Lex/HeaderSearchOptions.h"
 #include "clang/Lex/Preprocessor.h"
@@ -3190,6 +3191,21 @@ private:
     return Scope;
   }
 
+  /// Have Clang emit the debug info of the Clang type that \p DbgTy imports.
+  void emitClangTypeDefinition(DebugTypeInfo DbgTy) {
+    const clang::Decl *ClangDecl = nullptr;
+    if (auto *Alias = dyn_cast<TypeAliasType>(DbgTy.getType()))
+      ClangDecl = Alias->getDecl()->getClangDecl();
+    else if (auto *Nominal = DbgTy.getType()->getAnyNominal())
+      ClangDecl = Nominal->getClangDecl();
+    auto *TD = dyn_cast_or_null<clang::TypeDecl>(ClangDecl);
+    if (!TD)
+      return;
+    clang::QualType Ty = TD->getASTContext().getTypeDeclType(TD);
+    clang::CodeGen::getOrCreateStandaloneDebugType(IGM.getClangCGM(), Ty,
+                                                   TD->getLocation());
+  }
+
   static bool isExistentialTypeAlias(DebugTypeInfo DbgTy) {
     TypeBase *BaseTy = DbgTy.getType();
     auto *ExistentialTy = BaseTy->getAs<ExistentialType>();
@@ -3310,6 +3326,12 @@ private:
     Scope = updateScope(Scope, DbgTy);
     StringRef MangledName =
         !Mangled.Sugared.empty() ? Mangled.Sugared : Mangled.Canonical;
+
+    // DWARF refers to the debug info of a Clang module through a skeleton
+    // compile unit, which CodeView has no equivalent for. Emit the definition
+    // of an imported Clang type instead, which debuggers find by its name.
+    if (Opts.isDebugInfoCodeView())
+      emitClangTypeDefinition(DbgTy);
 
     StringRef Name = MangledName;
     if (auto *Decl = DbgTy.getDecl())

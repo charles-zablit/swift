@@ -5794,7 +5794,11 @@ static void applyASTAffectingCodeGenOptions(clang::CodeGenOptions &CGO,
   // keeps '__OPTIMIZE__' defined when Swift itself is not optimizing.
   if (IRGenOpts.shouldOptimize())
     CGO.OptimizationLevel = 3;
-  CGO.DebugTypeExtRefs = !IRGenOpts.DisableClangModuleSkeletonCUs;
+  // CodeView has no skeleton compile units to refer to the debug info of a
+  // Clang module with, so describe the types of the modules in full.
+  CGO.DebugTypeExtRefs =
+      !IRGenOpts.DisableClangModuleSkeletonCUs &&
+      IRGenOpts.DebugInfoFormat != IRGenDebugInfoFormat::CodeView;
   switch (IRGenOpts.DebugInfoLevel) {
   case IRGenDebugInfoLevel::None:
     CGO.setDebugInfo(llvm::codegenoptions::DebugInfoKind::NoDebugInfo);
