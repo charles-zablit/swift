@@ -79,9 +79,10 @@ func foo() {
 // CHECK-DAG: ![[DIV]] = !DILocation(line: 7, scope:
 // CHECK-DAG: ![[UNREACHABLE]] = !DILocation(line: 0, scope: !{{[0-9]+}})
 
-// CHECK: ![[INLINEDADD]] = !DILocation(line: 6, scope: ![[FAILURE_FUNC:[0-9]+]], inlinedAt: ![[INLINELOC:[0-9]+]]
-// CHECK-DAG: !{{.*}} = distinct !DISubprogram(name: "Swift runtime failure: arithmetic overflow", scope: {{.*}}, flags: DIFlagArtificial, spFlags: DISPFlagDefinition, {{.*}})
-// CHECK-DAG: ![[INLINELOC]] = distinct !DILocation(line: 6, scope: !{{[0-9]+}}, inlinedAt: ![[ADD]]
+// NOTE: As with DWARF, the trap is a runtime failure frame at line 0, inlined
+//       at the overflow check.
+// CHECK: ![[INLINEDADD]] = !DILocation(line: 0, scope: ![[FAILURE_FUNC:[0-9]+]], inlinedAt: ![[ADD]])
+// CHECK-DAG: ![[FAILURE_FUNC]] = distinct !DISubprogram(name: "Swift runtime failure: arithmetic overflow", scope: {{.*}}, flags: DIFlagArtificial, spFlags: DISPFlagDefinition, {{.*}})
 
 // NOTE: These prologue instructions have line 0, as with DWARF, and keep the
 //       file of their function.

@@ -256,7 +256,6 @@ public:
   void clearLoc(IRBuilder &Builder);
   void pushLoc();
   void popLoc();
-  void setInlinedTrapLocation(IRBuilder &Builder, const SILDebugScope *Scope);
   void setEntryPointLoc(IRBuilder &Builder);
   llvm::DIScope *getEntryPointFn();
   llvm::DIScope *getOrCreateScope(const SILDebugScope *DS);
@@ -3633,11 +3632,7 @@ void IRGenDebugInfoImpl::addFailureMessageToCurrentLoc(IRBuilder &Builder,
   assert(parentScopesAreSane(TrapSc) && "parent scope sanity check failed");
 
   // Wrap the existing TrapLoc into the failure function.
-  // Line 0 is invalid in CodeView, so use the line and column from the original
-  // trap location.
-  auto DL = llvm::DILocation::get(
-      IGM.getLLVMContext(), Opts.isDebugInfoCodeView() ? TrapLoc.getLine() : 0,
-      Opts.isDebugInfoCodeView() ? TrapLoc.getCol() : 0, TrapSP, TrapLoc);
+  auto DL = llvm::DILocation::get(IGM.getLLVMContext(), 0, 0, TrapSP, TrapLoc);
   Builder.SetCurrentDebugLocation(DL);
 }
 
@@ -3658,33 +3653,6 @@ void IRGenDebugInfoImpl::pushLoc() {
 /// Restore the current debug location from the stack.
 void IRGenDebugInfoImpl::popLoc() {
   std::tie(LastFileAndLocation, LastScope) = LocationStack.pop_back_val();
-}
-
-/// This is done for WinDbg to avoid having two non-contiguous sets of
-/// instructions because the ``@llvm.trap`` instruction gets placed at the end
-/// of the function.
-void IRGenDebugInfoImpl::setInlinedTrapLocation(IRBuilder &Builder,
-                                                const SILDebugScope *Scope) {
-  if (Opts.DebugInfoFormat != IRGenDebugInfoFormat::CodeView)
-    return;
-
-  // The @llvm.trap could be inlined into a chunk of code that was also inlined.
-  // If this is the case then simply using the LastScope's location would
-  // generate debug info that claimed Function A owned Block X and Block X
-  // thought it was owned by Function B. Therefore, we need to find the last
-  // inlined scope to point to.
-  const SILDebugScope *TheLastScope = LastScope;
-  while (TheLastScope->InlinedCallSite &&
-         TheLastScope->InlinedCallSite != TheLastScope) {
-    TheLastScope = TheLastScope->InlinedCallSite;
-  }
-  auto LastLocation = llvm::DILocation::get(
-      IGM.getLLVMContext(), LastFileAndLocation.Line,
-      LastFileAndLocation.Column, getOrCreateScope(TheLastScope));
-  // FIXME: This location should point to stdlib instead of being artificial.
-  auto DL = llvm::DILocation::get(IGM.getLLVMContext(), 0, 0,
-                                  getOrCreateScope(Scope), LastLocation);
-  Builder.SetCurrentDebugLocation(DL);
 }
 
 void IRGenDebugInfoImpl::setEntryPointLoc(IRBuilder &Builder) {
@@ -4628,12 +4596,6 @@ void IRGenDebugInfo::pushLoc() {
 
 void IRGenDebugInfo::popLoc() {
   static_cast<IRGenDebugInfoImpl *>(this)->popLoc();
-}
-
-void IRGenDebugInfo::setInlinedTrapLocation(IRBuilder &Builder,
-                                            const SILDebugScope *Scope) {
-  static_cast<IRGenDebugInfoImpl *>(this)->setInlinedTrapLocation(Builder,
-                                                                  Scope);
 }
 
 void IRGenDebugInfo::setEntryPointLoc(IRBuilder &Builder) {

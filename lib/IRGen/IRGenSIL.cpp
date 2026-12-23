@@ -9329,7 +9329,7 @@ void IRGenSILFunction::visitDestroyAddrInst(swift::DestroyAddrInst *i) {
 void IRGenSILFunction::visitCondFailInst(swift::CondFailInst *i) {
   Explosion e = getLoweredExplosion(i->getOperand());
   llvm::Value *cond = e.claimNext();
-  emitConditionalTrap(cond, i->getMessage(), i->getDebugScope());
+  emitConditionalTrap(cond, i->getMessage());
 }
 
 void IRGenSILFunction::visitIncrementProfilerCounterInst(

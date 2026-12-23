@@ -566,20 +566,6 @@ llvm::CallInst *IRBuilder::CreateExpectCond(IRGenModule &IGM,
 
 llvm::CallInst *IRBuilder::CreateNonMergeableTrap(IRGenModule &IGM,
                                                   StringRef failureMsg) {
-  if (IGM.DebugInfo && IGM.getOptions().isDebugInfoCodeView()) {
-    auto TrapLoc = getCurrentDebugLocation();
-    // Line 0 is invalid in CodeView, so create a new location that uses the
-    // line and column from the inlined location of the trap, that should
-    // correspond to its original source location.
-    if (TrapLoc.getLine() == 0 && TrapLoc.getInlinedAt()) {
-      auto DL = llvm::DILocation::getDistinct(
-          IGM.getLLVMContext(), TrapLoc.getInlinedAt()->getLine(),
-          TrapLoc.getInlinedAt()->getColumn(), TrapLoc.getScope(),
-          TrapLoc.getInlinedAt());
-      SetCurrentDebugLocation(DL);
-    }
-  }
-
   // Emit the trap instruction.
   llvm::Function *trapIntrinsic = llvm::Intrinsic::getOrInsertDeclaration(
       &IGM.Module, llvm::Intrinsic::trap);
@@ -608,8 +594,8 @@ void IRGenFunction::emitTrap(StringRef failureMessage, bool EmitUnreachable) {
     Builder.CreateUnreachable();
 }
 
-void IRGenFunction::emitConditionalTrap(llvm::Value *condition, StringRef failureMessage,
-                                        const SILDebugScope *debugScope) {
+void IRGenFunction::emitConditionalTrap(llvm::Value *condition,
+                                        StringRef failureMessage) {
   // The condition should be false, or we die.
   auto expectedCond = Builder.CreateExpect(condition,
                                            llvm::ConstantInt::get(IGM.Int1Ty, 0));
@@ -627,13 +613,6 @@ void IRGenFunction::emitConditionalTrap(llvm::Value *condition, StringRef failur
 
   Builder.SetInsertPoint(&CurFn->back());
   Builder.emitBlock(failBB);
-  if (IGM.DebugInfo && debugScope) {
-    // If we are emitting DWARF, this does nothing. Otherwise the ``llvm.trap``
-    // instruction emitted from ``Builtin.condfail`` should have an inlined
-    // debug location. This is because zero is not an artificial line location
-    // in CodeView.
-    IGM.DebugInfo->setInlinedTrapLocation(Builder, debugScope);
-  }
   emitTrap(failureMessage, /*EmitUnreachable=*/true);
 
   Builder.SetInsertPoint(origInsertionPoint);

@@ -14,7 +14,7 @@ func callCondFail(arg: Builtin.Int1, msg: Builtin.RawPointer) {
 // CHECK: tail call void @llvm.trap(){{.*}}, !dbg ![[SCOPEONE:.*]]
 
 // CHECK: ![[FUNCSCOPEOTHER:.*]] = distinct !DISubprogram(name: "condFail",{{.*}}
-// CHECK: ![[SCOPEONE]] = !DILocation(line: 6, scope: ![[SCOPETRAP:.*]], inlinedAt: ![[SCOPEINLINED:.*]])
+// CHECK: ![[SCOPEONE]] = !DILocation(line: 0, scope: ![[SCOPETRAP:.*]], inlinedAt: ![[SCOPEINLINED:.*]])
 // CHECK: ![[SCOPETRAP]] = distinct !DISubprogram(name: "Swift runtime failure: unknown program error"
 
 import Builtin
